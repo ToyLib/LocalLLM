@@ -56,6 +56,16 @@ void SetImeHint()
 {
     // OSの変換ウィンドウと二重に出さない
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+
+#if defined(__linux__)
+    // Waylandでは、SDLが既定でX11 (XWayland) を選ぶことがある。
+    // X11経由では変換中の文字列が届かないため、Waylandを優先する。
+    // 環境変数 SDL_VIDEODRIVER があればそちらが優先される
+    if (SDL_getenv("WAYLAND_DISPLAY") != nullptr)
+    {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
+    }
+#endif
 }
 
 void InstallImeHook()
