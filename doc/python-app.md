@@ -1,7 +1,7 @@
 # Python 版 (Tk) の構成
 
 `python/` には、Python + Tk で作ったクライアントがあります。
-標準ライブラリだけで動き、ビルドは要りません。動かし方は README の「Python 版」を参照してください。
+Lua工房の実行には Lupa を使います。他の機能は標準ライブラリだけで動き、ビルドは要りません。動かし方は README の「Python 版」を参照してください。
 
 ```bash
 python3 python/main.py
@@ -22,6 +22,7 @@ python3 python/main.py
 | `chat_ui.py` | `chat_ui.cpp` | チャットのタブ (`ChatTab`) |
 | `quiz_ui.py` / `quiz_mode.py` | `quiz_ui.cpp` / `quiz_mode.cpp` | クイズのタブ (`QuizTab`、[quiz.md](quiz.md)) |
 | `maze_ui.py` / `maze_mode.py` | `maze_ui.cpp` / `maze_mode.cpp` | 迷路のタブ (`MazeTab`、[maze.md](maze.md))。盤は `tk.Canvas` に描き、`after` で 1 コマずつ動かす |
+| `workshop/ui.py` / `workshop/runtime.py` / `workshop/runner.lua` | `lua/workshop.cpp` / `lua/runtime.h` | Lua工房の生成、入力、Lua 5.4 の実行、Canvas への描画 |
 | `sandbox/sandbox_ui.py` / `sandbox/sandbox_mode.py` / `sandbox/sandbox_scene.py` | `sandbox_ui.cpp` | 箱庭タブの操作、指示の解釈と港の状態、Canvas への描画 ([sandbox.md](sandbox.md)) |
 | `settings_ui.py` | `settings_ui.cpp` | 設定画面 (`SettingsDialog`) |
 | `chat.py` | `chat.cpp` | 会話の状態 (`ChatState` / `Message`) と、ワーカースレッドでの送受信 (`send_prompt` / `ask_cloud`) |
@@ -36,7 +37,7 @@ python3 python/main.py
 
 ## アプリ本体とタブ
 
-構成は C++ 版と同じです。`Application` がタブと、タブが共有するものを持ちます。チャット・クイズ・迷路・箱庭は、どれも `Tab` を継承したクラスです。
+構成は C++ 版と同じです。`Application` がタブと、タブが共有するものを持ちます。チャット・クイズ・迷路・箱庭・Lua工房は、どれも `Tab` を継承したクラスです。
 
 | C++ 版 | Python 版 | 内容 |
 | --- | --- | --- |
@@ -97,6 +98,7 @@ UI スレッド (ChatTab._poll、30 ミリ秒ごとに after で呼ばれる)
 
 - `ChatState` と `RagState` は、作るときに `notify` (再描画を頼む関数) を受け取ります。`ChatState` には `ChatTab._dirty.set` を渡します。`RagState` とサーバーの管理には `Application._wake` を渡し、サーバーの状態の行と、資料の状態を出すチャットのタブ (`Tab.wake`) に描き直しを頼みます。
 - クイズと迷路も、同じように自分の `_dirty` を `after` で見に行きます (50 ミリ秒ごと)。
+- Lua工房は生成だけをワーカーで行います。表示中は約 16 ミリ秒ごとに入力を Lua に渡し、描画命令を Canvas に反映します。生成コードには許可した関数だけを渡し、Python オブジェクトは公開しません。プロセスは分離していません。
 - 箱庭は 33 ミリ秒ごとに結果のキューを確認します。風景のアニメーションは Canvas が表示されている間だけ進めます。
 - C++ 版と同じく、ロックを持ったまま画面を描かないよう、先に必要な値を写してからロックを放します。
 - 受信中は、何も届かなくても 0.5 秒ごとに描き直します (`STATUS_REFRESH_SECONDS`)。ChatGPT を待っている間の経過時間を進めるためです。
@@ -124,7 +126,7 @@ UI スレッド (ChatTab._poll、30 ミリ秒ごとに after で呼ばれる)
 │ チャットのサーバー: ... [もう一度起動]      │  サーバーの状態の行 (使えないときだけ。Application)
 │                                    [設定] │  top_bar (タブの上、どのタブからでも開ける。Application)
 ├─────────────────────────────────────────┤
-│ [チャット] [クイズ] [迷路] [箱庭]           │  Notebook (Application)
+│ [チャット] [クイズ] [迷路] [箱庭] [Lua工房]           │  Notebook (Application)
 ├─────────────────────────────────────────┤  ↓ ここから ChatTab
 │ 資料 (RAG): ◉自動 ○常に ○使わない [再読込] 状態 │  _build_rag_bar
 ├─────────────────────────────────────────┤

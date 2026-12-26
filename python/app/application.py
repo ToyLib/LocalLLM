@@ -22,6 +22,7 @@ from common.tab import Tab, UiContext
 from maze.maze_ui import MazeTab
 from quiz.quiz_ui import QuizTab
 from sandbox.sandbox_ui import SandboxTab
+from workshop.ui import WorkshopTab
 
 # 文字の大きさ (ポイント)。config/ui.json の python_font_size で変えられる
 # (font_size は C++ 版のピクセル数なので別にしている)
@@ -148,6 +149,7 @@ class Application:
             QuizTab(self.notebook, context, self.rag),
             MazeTab(self.notebook, context),
             SandboxTab(self.notebook, context),
+            WorkshopTab(self.notebook, context),
         ]
 
         for tab in self._tabs:

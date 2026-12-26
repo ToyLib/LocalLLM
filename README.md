@@ -1,7 +1,7 @@
 # LocalLLM
 
 ローカルで動かしている LLM と会話するための、チャットクライアントです。
-C++20 版 (SDL3 + Dear ImGui) と [Python 版](#python-版) (Tk) があり、どちらもチャット・クイズ・迷路・箱庭のタブを備えています。C++ 版では「Lua工房」も使えます。
+C++20 版 (SDL3 + Dear ImGui) と [Python 版](#python-版) (Tk) があり、どちらもチャット・クイズ・迷路・箱庭・Lua工房のタブを備えています。
 
 OpenAI 互換の Chat Completions API (`/v1/chat/completions`) にストリーミング (SSE) で問い合わせるので、
 [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` などと組み合わせて使えます。
@@ -21,12 +21,12 @@ OpenAI 互換の Chat Completions API (`/v1/chat/completions`) にストリー�
 - 「クイズ」タブで、分野 (プログラミング・IT パスポート・一般常識・`rag/` の資料) を選んで 10 問の 4 択に挑戦し、点数とねぎらいのメッセージを見られる ([説明](doc/quiz.md))
 - 「迷路」タブで、日本語の指示 (「右に3つ、上に2つ」など) を LLM が移動命令の JSON に訳し、6×6 のマス目のロボットを障害物を避けてゴールまで運ぶ (少ない指示ほど高評価) ([説明](doc/maze.md))
 - 「箱庭」タブで、港町の時刻・天気・明かり・船の動きを日本語で指示できる。「昼の港」「吹雪の夜」のボタンは LLM の接続なしでも使える ([説明](doc/sandbox.md))
-- C++ 版の「Lua工房」で「赤いボールを跳ねさせて」などの指示を入力し、「生成」でエディターの内容を置き換え、「実行」で動きを確認できます。編集後は「再実行」で反映します。初期サンプルはモデル未接続でも実行できます。
+- 「Lua工房」で「赤いボールを跳ねさせて」などの指示を入力し、「生成」でエディターの内容を置き換え、「実行」で動きを確認できます。編集後は「再実行」で反映します。初期サンプルはモデル未接続でも実行できます。
 - 回答役の人格をテンプレート (侍・悟空風・バカボンのパパ風・大阪のおばちゃん・執事・猫など) から選び、設定画面で好みに直せる
 
-## Lua工房 (C++ 版)
+## Lua工房
 
-初回ビルド時に CMake が Lua 5.4.8 のソースを取得します。C コンパイラーが必要です。Lua の別途インストールは不要です。
+C++ 版では初回ビルド時に CMake が Lua 5.4.8 のソースを取得します。C コンパイラーが必要です。Lua の別途インストールは不要です。Python 版は [Lupa を導入](#python-版) すると同じスクリプトを実行できます。
 
 「星キャッチ」を押すと、エディターの内容をゲームに置き換えて実行します。プレビューをクリックして、水色の枠が出たら左右キー・A/D・左ドラッグでバーを動かしてください。星を 8 個取るとクリア、3 回逃すとゲーム終了です。スペースかクリックで再挑戦できます。
 
@@ -202,12 +202,22 @@ C++ 版は暗い背景、Python 版は OS の明るいテーマを前提に既�
 
 ## Python 版
 
-`python/` に、Python + Tk で作ったクライアントがあります (標準ライブラリだけで動き、ビルドは不要)。
+`python/` に、Python + Tk で作ったクライアントがあります (ビルド不要、Lua の実行以外は標準ライブラリのみ)。
 Python 3.10 以上と、Tk が使える Python が必要です (macOS の Homebrew なら `brew install python-tk`、Ubuntu なら `sudo apt install python3-tk`)。
 
 ```bash
 python3 python/main.py
 ```
+
+Lua工房でスクリプトを実行するには、リポジトリのルートで仮想環境を作り、Lupa をインストールします。次回からは最後の行だけで起動できます。
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r python/requirements.txt
+.venv/bin/python python/main.py
+```
+
+Windows では `python3` を `py`、`.venv/bin/python` を `.venv\Scripts\python.exe` に読み替えてください。
 
 - チャットなどの基本操作は C++ 版と共通です。フォントサイズと色は `ui.json` の `python_font_size` と `python_colors` です。
 - 設定は C++ 版と同じ、ユーザーごとのフォルダーの `config/` を読み書きします ([設定](#設定) の表)。環境変数 `LOCALLLM_CONFIG_DIR` を指定したときは、コピーせずにそのフォルダーを直接読み書きします。
