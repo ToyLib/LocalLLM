@@ -1,6 +1,7 @@
 #pragma once
 #include "common/tab.h"
 #include "lua/runtime.h"
+#include "lua/generation.h"
 
 #include <atomic>
 #include <future>
@@ -20,5 +21,7 @@ private:
     int lastControlFrame = -1;
     std::string input, source, error;
     std::atomic<bool> cancel{false};
-    std::future<std::string> request;
+    std::atomic<int> attempt{0};
+    std::string status;
+    std::future<LuaGeneration> request;
 };

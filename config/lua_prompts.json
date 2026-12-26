@@ -1,0 +1,45 @@
+{
+    "profile": "auto",
+    "common": [
+        "Lua 5.4の完成コードだけを出力。説明、Markdown、要望にない機能は不要。",
+        "初期化は関数の外で一度だけ。ホストが毎フレーム update(dt)（任意、dtは秒）、draw()（必須）を呼ぶ。両方グローバル。待機ループ禁止。",
+        "この工房専用のAPIだけを使う。外部ライブラリは不要。下記の関数は実装済みなので、接頭辞を付けず直接呼ぶ。再定義禁止。左上原点、width=640,height=360。",
+        "draw内で clear(r,g,b), circle(x,y,半径,r,g,b), rect(x,y,幅,高さ,r,g,b), line(x1,y1,x2,y2,r,g,b)。各呼び出しの末尾にRGB（0〜255）を渡す。例: circle(x,y,12,255,0,0)。合計1024回以内。",
+        "update内で key(\"left\") は押下中、keyPressed(\"space\") は押した瞬間。キー名は left/right/up/down/space/enter/a〜z/0〜9。mouseX,mouseYは座標変数（外は-1）。mouse(\"left\"),mousePressed(\"left\")も同様、left/right/middle。",
+        "標準機能は math, pairs, ipairs, next, type, tonumber, tostring, select のみ。print, string, table, require は使えない。"
+    ],
+    "default": [
+        "移動は毎回座標に速度×dtを加算。drawでは更新済みの座標を使う。配列追加は t[#t+1]=v。"
+    ],
+    "gemma": [
+        "定義する関数は update と draw の2つだけ。必ず次の形式で、関数名に接頭辞を付けずに直接呼ぶ。例を依頼に合わせて変更する。",
+        "local x=320",
+        "function update(dt)",
+        "  if key(\"left\") then x=x-200*dt end",
+        "  if key(\"right\") then x=x+200*dt end",
+        "  x=math.max(20,math.min(width-20,x))",
+        "end",
+        "function draw()",
+        "  clear(0,0,0)",
+        "  circle(x,180,20,255,0,0)",
+        "end"
+    ],
+    "qwen": [
+        "状態は関数の外のlocal変数に保持。入力に応じて必ず座標を更新する。左右移動の例:",
+        "local x=320",
+        "function update(dt)",
+        "    if key(\"left\") then x=x-200*dt end",
+        "    if key(\"right\") then x=x+200*dt end",
+        "    x=math.max(20,math.min(width-20,x))",
+        "end",
+        "function draw() clear(12,18,30) circle(x,180,20,255,80,60) end",
+        "例を依頼に合わせて変更。配列追加は t[#t+1]=v。"
+    ],
+    "gpt-oss": [
+        "初期化、入力、状態更新、描画を分離し、必要な当たり判定と境界処理を実装。未定義の関数や変数がないか確認し、最終コードだけを返す。"
+    ],
+    "repair": [
+        "前のコードは試験実行で失敗した。元の依頼を保ち、エラーの原因を直した完全なLuaコードだけを返す。差分や説明は不要。",
+        "関数はグローバルの update(dt) と draw() にまとめ、描画・入力は上記APIへ書き直す。例: if key(\"left\") then x=x-200*dt end。図形はモード指定を省き、各呼び出しに色を渡す。文字表示の代わりに図形を使う。"
+    ]
+}

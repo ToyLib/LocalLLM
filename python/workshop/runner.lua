@@ -1,5 +1,5 @@
 -- このファイルだけがホスト側の関数にアクセスできる。作品には env のみを渡す。
-local source, names = ...
+local source, names, compat = ...
 debug.setmetatable("", nil) -- 文字列から標準の string ライブラリを参照させない
 local env = {
     width=640, height=360, mouseX=-1, mouseY=-1,
@@ -50,13 +50,12 @@ local function run(fn, ...)
     debug.sethook()
     if not ok then error(message, 0) end
 end
+local tick, initialize = assert(load(compat, "compat", "t", env))(error)
 local init = assert(load(source, "script", "t", env))
-run(init)
-local function tick(dt)
-    if env.update ~= nil then env.update(dt) end
-    if type(env.draw) ~= "function" then error("function draw() が必要です", 0) end
-    env.draw()
-end
+run(function()
+    init()
+    initialize()
+end)
 return function(dt, x, y, held, taps, mouse, clicks)
     commands = {}
     env.mouseX, env.mouseY = x, y

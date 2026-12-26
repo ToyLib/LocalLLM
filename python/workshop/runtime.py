@@ -19,8 +19,9 @@ class Runtime:
         if LuaRuntime is None:
             raise RuntimeError(INSTALL)
         lua = LuaRuntime(register_eval=False, register_builtins=False, max_memory=8 * 1024**2)
+        compat = (ROOT.parents[1] / "shared/lua_compat.lua").read_text(encoding="utf8")
         self._tick = lua.execute((ROOT / "runner.lua").read_text(encoding="utf8"),
-                                 source, lua.table_from(KEYS), mode="t")
+                                 source, lua.table_from(KEYS), compat, mode="t")
 
     def frame(self, dt, x=-1, y=-1, keys=0, pressed=0, mouse=0, clicks=0):
         output = self._tick(dt, x, y, keys, pressed, mouse, clicks)

@@ -10,10 +10,11 @@
 | `server.json` | ローカルのサーバーと ChatGPT の接続先 | 送信のたび | [llm-client.md](llm-client.md)、[chatgpt.md](chatgpt.md) |
 | `agents.json` | エージェントの名前と system プロンプト | 質問のたび | [agent.md](agent.md) |
 | `personas.json` | 回答役の人格のテンプレート | 設定画面を開くたび | [agent.md](agent.md#人格のテンプレート-configpersonasjson) |
+| `lua_prompts.json` | Lua工房のモデル別プロンプトと自動修正の指示 | 生成のたび | [Lua工房](../README.md#lua工房) |
 | `quiz.json` | クイズの分野・プロンプト・メッセージ | 出題のたび | [quiz.md](quiz.md) |
 | `secrets.json` | API キー (**`config/` には置かない**) | ボタンを押せるかの確認時と、ChatGPT に送るとき | [chatgpt.md](chatgpt.md#api-キーの登録) |
 
-`server.json` と `agents.json` は使うたびに読み直すので、書き換えれば再起動しなくても次の質問から反映されます。ただし `server.json` の `managed` を読むのは、アプリの起動時と設定画面で保存したときだけです。
+`server.json` と `agents.json` は使うたびに読み直すので、書き換えれば再起動しなくても次の質問から反映されます。サーバーの起動設定 `managed` はアプリ起動時と設定画面で保存したときに反映します。Lua工房はプロンプト選択のために生成時にもこの設定を読みます。
 
 ## どこから読むか
 
@@ -153,3 +154,14 @@ macOS では、Finder から起動したアプリはシェルの環境変数を�
 | ウィンドウの初期サイズ (900×700) | `app/application.cpp` / `app/application.py` |
 
 Python 版にも同じ名前の定数があります (`LLMOptions` の項目は `max_tokens` のように snake_case)。変えるときは両方そろえてください。
+
+## Lua工房のプロンプト
+
+生成時も自動修正時も、工房の関数を直接呼ぶように指示します。以前の設定がコピー済みの場合は、ユーザー設定の `common` と `repair` をリポジトリの既定値に合わせると新しい指示が反映されます。
+
+C++ 版と Python 版は同じ [lua_prompts.json](../config/lua_prompts.json) を読みます。ユーザー設定の `profile` を変更すると次回の生成から反映されます。
+
+- `auto` (既定) は `server.json` の `managed.enabled` が有効なら `managed.chat_model` に含まれる Gemma、Qwen、GPT-OSS を大文字・小文字を区別せず判定します。自動起動が無効な場合や未知のモデルでは `default` を使います。
+- 接続中のサーバーにはモデル名を問い合わせません。外部サーバーや設定と異なるモデルを使うときは `profile` を `gemma`、`qwen`、`gpt-oss`、`default` のいずれかに指定できます。
+- `common` と選んだモデルの文字列配列を改行でつなぎ、修正時だけ `repair` を追加します。修正履歴は累積しません。
+- `LOCALLLM_CONFIG_DIR` を指定している場合は、そのフォルダーにも `lua_prompts.json` を置いてください。

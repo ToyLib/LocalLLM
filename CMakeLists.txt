@@ -98,6 +98,7 @@ add_executable(LocalLLM
     src/maze/maze_ui.cpp
     src/sandbox/sandbox_ui.cpp
     src/lua/workshop.cpp
+    src/lua/generation.cpp
     src/common/config.cpp
     src/common/font.cpp
     src/common/ime.cpp
@@ -109,7 +110,11 @@ add_executable(LocalLLM
 )
 
 # #include "common/config.h" のように src/ からの相対パスで書く
-target_include_directories(LocalLLM PRIVATE src)
+# Python 版と共通の Lua コードを実行ファイルに埋め込む
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS shared/lua_compat.lua)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shared/lua_compat.lua" LUA_COMPAT)
+configure_file(src/lua/compat.h.in generated/lua_compat.h @ONLY)
+target_include_directories(LocalLLM PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # macOS ではタイトルバーの設定に AppKit を使う (Objective-C++)
 if(APPLE)

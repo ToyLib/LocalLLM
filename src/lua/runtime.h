@@ -1,5 +1,6 @@
 #pragma once
 
+#include "lua_compat.h"
 #include <lua.hpp>
 
 #include <algorithm>
@@ -55,8 +56,10 @@ public:
         if (!state) return "Lua を初期化できません。";
         lua_sethook(state, Limit, LUA_MASKCOUNT, 200000);
         lua_pushcfunction(state, Init);
-        if (lua_pcall(state, 0, 0, 0) != LUA_OK ||
+        // Init が返す tick と load は作品から見えないスタック上に保持する。
+        if (lua_pcall(state, 0, 2, 0) != LUA_OK ||
             luaL_loadbufferx(state, source.data(), source.size(), "script", "t") != LUA_OK ||
+            lua_pcall(state, 0, 0, 0) != LUA_OK ||
             lua_pcall(state, 0, 0, 0) != LUA_OK)
             return Failure();
         return {};
@@ -69,7 +72,7 @@ public:
         input = controls;
         count = 0;
         lua_sethook(state, Limit, LUA_MASKCOUNT, 200000);
-        lua_pushcfunction(state, Tick);
+        lua_pushvalue(state, 1);
         lua_pushnumber(state, dt);
         if (lua_pcall(state, 1, 0, 0) != LUA_OK) return Failure();
         return {};
@@ -152,14 +155,9 @@ private:
     static int Tick(lua_State* L)
     {
         SetMouse(L);
-        if (lua_getglobal(L, "update") != LUA_TNIL)
-        {
-            lua_pushvalue(L, 1);
-            lua_call(L, 1, 0);
-        }
-        if (lua_getglobal(L, "draw") != LUA_TFUNCTION)
-            return luaL_error(L, "function draw() が必要です");
-        lua_call(L, 0, 0);
+        lua_pushvalue(L, lua_upvalueindex(1));
+        lua_pushvalue(L, 1);
+        lua_call(L, 1, 0);
         return 0;
     }
 
@@ -217,6 +215,14 @@ private:
         lua_register(L, "circle", Record<Circle>);
         lua_register(L, "rect", Record<Rect>);
         lua_register(L, "line", Record<Line>);
-        return 0;
+
+        if (luaL_loadbufferx(L, LuaCompatibility, sizeof(LuaCompatibility)-1, "compat", "t") != LUA_OK)
+            return lua_error(L);
+        lua_getfield(L, 1, "error");
+        lua_call(L, 1, 2);
+        lua_insert(L, -2); // load, tick
+        lua_pushcclosure(L, Tick, 1);
+        lua_insert(L, -2); // Tick, load
+        return 2;
     }
 };

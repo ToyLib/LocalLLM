@@ -1,0 +1,3 @@
+#pragma once
+
+inline constexpr char LuaCompatibility[] = R"workshop(@LUA_COMPAT@)workshop";

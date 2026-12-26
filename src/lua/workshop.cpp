@@ -1,5 +1,4 @@
 #include "lua/workshop.h"
-#include "common/agent.h"
 #include "common/ime.h"
 #include "common/server_manager.h"
 #include "common/widgets.h"
@@ -78,49 +77,6 @@ function draw()
     end
 end)";
 
-std::string Generate(std::string prompt, const std::atomic<bool>& cancel)
-{
-    Agent agent;
-    agent.name = "Lua工房";
-    agent.options.disableThinking = true;
-    agent.options.maxTokens = 2048;
-    agent.options.temperature = 0.2f;
-    agent.systemPrompt = R"(Lua 5.4 の完成した短いスクリプトだけを出力。説明、Markdownは不要。
-グローバル関数 function draw() を必ず定義。毎フレーム自動で呼ばれる。ループで待たない。
-動かす場合は function update(dt) で状態を更新。dt は秒。初期化は関数の外。
-左上原点、右下方向が正、width=640, height=360。draw内で使える描画APIは次の4つのみ。
-clear(r,g,b), circle(x,y,半径,r,g,b), rect(x,y,幅,高さ,r,g,b), line(x1,y1,x2,y2,r,g,b)
-色は各0〜255。円と矩形は塗りつぶし。描画は毎フレーム合計1024回以内。
-入力はupdate内で読む。key("left") は押している間、keyPressed("space") は押した瞬間だけtrue。
-キー名は left/right/up/down/space/enter または小文字a-zと数字0-9の文字列。
-mouseX, mouseY は座標変数（領域外は両方-1）。mouse("left") は押している間、mousePressed("left") はクリックした瞬間だけtrue。ボタン名はleft/right/middle。
-ゲームは操作と当たり判定を実装。文字描画はないので得点は図形で示す。
-標準関数は math, pairs, ipairs, next, type, tonumber, tostring, select のみ。table.insertの代わりに t[#t+1]=v を使う。
-動く例（位置・速度は関数の外で一度だけ設定。draw 内で初期化しない）:
-local x, vx = 40, 120
-function update(dt)
-    x = x + vx * dt
-    if x > width-20 or x < 20 then vx = -vx end
-end
-function draw()
-    clear(12,18,30)
-    circle(x,180,20,60,180,255)
-end
-ユーザーの要望に合わせて変更し、省略せず出力。)";
-    auto code = RunAgent(agent, json::array({{{"role","user"},{"content",prompt}}}), {}, cancel);
-    auto start = code.find("```");
-    if (start != std::string::npos)
-    {
-        start = code.find('\n', start);
-        if (start == std::string::npos) throw std::runtime_error("コードを取得できません。");
-        ++start;
-        code = code.substr(start, code.find("```", start) - start);
-    }
-    if (code.find_first_not_of(" \r\t\n") == std::string::npos)
-        throw std::runtime_error("応答が空です。");
-    return code;
-}
-
 LuaRuntime::Input ReadControls(ImVec2 origin, float scale, int& lastFrame)
 {
     LuaRuntime::Input controls;
@@ -196,7 +152,12 @@ void LuaWorkshop::Draw(const UiContext& context)
         try
         {
             auto result = request.get();
-            if (!cancel) source = std::move(result);
+            if (!cancel)
+            {
+                if (!result.code.empty()) source = std::move(result.code);
+                error = std::move(result.error);
+                status = std::move(result.status);
+            }
         }
         catch (const std::exception& e)
         {
@@ -217,16 +178,21 @@ void LuaWorkshop::Draw(const UiContext& context)
         runtime.Stop();
         error.clear();
         cancel = false;
+        attempt = 0;
+        status.clear();
         try
         {
-            request = std::async(std::launch::async, Generate, input, std::cref(cancel));
+            request = std::async(std::launch::async, GenerateLua, input, std::cref(cancel), std::ref(attempt));
             busy = true;
         }
         catch (const std::exception& e) { error = e.what(); }
     }
 
     if (ui::Button(runtime.Running() ? "再実行" : "実行", !busy))
+    {
+        status.clear();
         error = runtime.Start(source);
+    }
     ImGui::SameLine();
     if (ui::Button("停止", runtime.Running() || busy))
     {
@@ -238,17 +204,24 @@ void LuaWorkshop::Draw(const UiContext& context)
     {
         runtime.Stop();
         error.clear();
+        status.clear();
         source = Example;
     }
     ImGui::SameLine();
     if (ui::Button("星キャッチ", !busy))
     {
+        status.clear();
         source = CatchGame;
         error = runtime.Start(source);
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("%s", busy ? "生成中…" : runtime.Running() ? "実行中" :
-        online ? "生成するとコードが置き換わります" : "LLM未接続・手動実行できます");
+    const int retries = attempt.load();
+    if (busy && retries)
+        ImGui::TextDisabled("自動修正中 %d/2", retries);
+    else
+        ImGui::TextDisabled("%s", busy ? "生成中…" : runtime.Running() ? "実行中" :
+            !status.empty() ? status.c_str() :
+            online ? "生成するとコードが置き換わります" : "LLM未接続・手動実行できます");
 
     if (runtime.Running())
         ImGui::TextDisabled("%s", source == CatchGame ?
@@ -257,8 +230,9 @@ void LuaWorkshop::Draw(const UiContext& context)
     if (!error.empty()) ui::WrappedColored(context.colors.error, error);
     auto space = ImGui::GetContentRegionAvail();
     float w = std::max(1.f, space.x * 0.46f);
-    ImGui::InputTextMultiline("##lua", &source, {w, std::max(1.f, space.y)},
-        ImGuiInputTextFlags_AllowTabInput | (busy ? ImGuiInputTextFlags_ReadOnly : 0));
+    if (ImGui::InputTextMultiline("##lua", &source, {w, std::max(1.f, space.y)},
+        ImGuiInputTextFlags_AllowTabInput | (busy ? ImGuiInputTextFlags_ReadOnly : 0)))
+        status.clear();
     ImGui::SameLine();
     float scale = std::min(ImGui::GetContentRegionAvail().x / 640, space.y / 360);
     if (scale <= 0) return;

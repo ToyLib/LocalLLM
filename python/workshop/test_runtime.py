@@ -6,9 +6,9 @@ from workshop.runtime import KEY_BITS, ROOT, Runtime
 
 
 class WorkshopTests(unittest.TestCase):
-    def test_samples_and_prompt_match_cpp(self):
+    def test_samples_match_cpp(self):
         cpp = (ROOT.parents[1] / "src/lua/workshop.cpp").read_text(encoding="utf8")
-        for name in ("example.lua", "catch.lua", "prompt.txt"):
+        for name in ("example.lua", "catch.lua"):
             self.assertIn((ROOT / name).read_text(encoding="utf8").rstrip(), cpp)
 
     def test_samples(self):

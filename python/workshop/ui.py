@@ -1,7 +1,6 @@
 """Lua工房。生成はワーカー、入力と実行・描画は Tk のスレッドで行う。"""
 
 import queue
-import re
 import sys
 import threading
 import time
@@ -9,30 +8,13 @@ import tkinter as tk
 from tkinter import ttk
 
 from common import server_manager
-from common.agent import Agent, run_agent
-from common.llm_client import CancelToken, LLMOptions
+from common.llm_client import CancelToken
 from common.tab import Tab, UiContext
 from common.widgets import set_enabled
+from workshop.generation import Result, generate
 from workshop.runtime import INSTALL, KEY_BITS, ROOT, LuaRuntime, Runtime
 
 BUTTONS = {1: 1, 2: 2, 3: 4} if sys.platform == "darwin" else {1: 1, 2: 4, 3: 2}
-
-
-def generate(text: str, cancel: CancelToken) -> str:
-    prompt = (ROOT / "prompt.txt").read_text(encoding="utf8")
-    prompt += """入力で移動する場合は update(dt) 内で座標を必ず更新する。左右移動の例:
-if key("left") then x = x - 200*dt end
-if key("right") then x = x + 200*dt end
-x = math.max(20, math.min(width-20, x))
-draw() では更新した x を使う。"""
-    agent = Agent("Lua工房", prompt,
-                  LLMOptions(max_tokens=2048, temperature=0.2, disable_thinking=True))
-    code = run_agent(agent, [{"role": "user", "content": text}], None, cancel)
-    block = re.search(r"```[^\n]*\n(.*?)(?:```|$)", code, re.S)
-    code = (block.group(1) if block else code).strip()
-    if not code:
-        raise ValueError("応答が空です。")
-    return code
 
 
 class WorkshopTab(Tab):
@@ -44,6 +26,7 @@ class WorkshopTab(Tab):
         self._controls = None
         self.cancel = None
         self.results = queue.SimpleQueue()
+        self.status_text = ""
         self._reset_input()
         self.last = time.monotonic()
         self.error = ""
@@ -152,9 +135,9 @@ class WorkshopTab(Tab):
 
         def worker():
             try:
-                self.results.put((generate(text, token), ""))
+                self.results.put(generate(text, token, self.results.put))
             except Exception as exc:
-                self.results.put(("", str(exc)))
+                self.results.put(Result(error=str(exc)))
 
         try:
             threading.Thread(target=worker, daemon=True).start()
@@ -173,6 +156,7 @@ class WorkshopTab(Tab):
 
     def _edited(self, _):
         if self.editor.edit_modified():
+            self.status_text = ""
             self.game = False
             self.editor.edit_modified(False)
 
@@ -189,6 +173,7 @@ class WorkshopTab(Tab):
         if self.cancel:
             self.cancel.cancel()
         self.runtime = None
+        self.status_text = ""
         self.error = ""
         self._reset_input()
         self.canvas.delete("all")
@@ -208,7 +193,7 @@ class WorkshopTab(Tab):
         online = server_manager.is_chat_available()
         available = LuaRuntime is not None
         can_send = not busy and online and bool(self.entry.get().strip())
-        state = (busy, online, can_send, bool(self.runtime), self.error, self.game)
+        state = (busy, online, can_send, bool(self.runtime), self.error, self.game, self.status_text)
         if self._controls == state:
             return
         self._controls = state
@@ -221,9 +206,11 @@ class WorkshopTab(Tab):
         self.editor.configure(state="disabled" if busy else "normal")
         self.entry.configure(state="readonly" if busy else "normal")
         if busy:
-            status = "生成中…"
+            status = self.status_text or "生成中…"
         elif self.error:
             status = self.error[:400]
+        elif self.status_text and available:
+            status = self.status_text
         elif not available:
             status = INSTALL
         elif self.runtime:
@@ -249,12 +236,17 @@ class WorkshopTab(Tab):
                 c.create_rectangle(x*sx, y*sy, (x+a)*sx, (y+b)*sy, fill=color, outline="")
 
     def _poll(self):
-        if self.cancel and not self.results.empty():
-            code, error = self.results.get()
+        while self.cancel and not self.results.empty():
+            result = self.results.get()
+            if isinstance(result, str):
+                self.status_text = result
+                continue
+            self.status_text = ""
             if not self.cancel.is_set():
-                self.error = error
-                if code:
-                    self._replace(code)
+                self.error = result.error
+                self.status_text = result.status
+                if result.code:
+                    self._replace(result.code)
             self.cancel = None
         now = time.monotonic()
         if self.runtime and self.canvas.winfo_viewable():
