@@ -30,7 +30,7 @@ if(CMAKE_HOST_WIN32 AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
         CACHE STRING "vcpkg toolchain file")
 endif()
 
-project(LocalLLM LANGUAGES CXX)
+project(LocalLLM LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,9 +40,25 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 
-# Dear ImGui (CMakeLists.txt を持たないのでソースを直接ビルド)
 include(FetchContent)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
 
+# Lua のコアと工房で使うライブラリのみをリンクする
+FetchContent_Declare(lua
+    URL https://www.lua.org/ftp/lua-5.4.8.tar.gz
+    URL_HASH SHA256=4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
+)
+FetchContent_MakeAvailable(lua)
+add_library(workshop_lua STATIC)
+foreach(unit api code ctype debug do dump func gc lex mem object opcodes parser
+             state string table tm undump vm zio auxlib baselib mathlib)
+    target_sources(workshop_lua PRIVATE ${lua_SOURCE_DIR}/src/l${unit}.c)
+endforeach()
+target_include_directories(workshop_lua PUBLIC ${lua_SOURCE_DIR}/src)
+
+# Dear ImGui (CMakeLists.txt を持たないのでソースを直接ビルド)
 FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
     GIT_TAG        v1.92.9b
@@ -81,6 +97,7 @@ add_executable(LocalLLM
     src/maze/maze_mode.cpp
     src/maze/maze_ui.cpp
     src/sandbox/sandbox_ui.cpp
+    src/lua/workshop.cpp
     src/common/config.cpp
     src/common/font.cpp
     src/common/ime.cpp
@@ -113,6 +130,7 @@ target_link_libraries(LocalLLM PRIVATE
     CURL::libcurl
     nlohmann_json::nlohmann_json
     imgui
+    workshop_lua
     Threads::Threads
 )
 

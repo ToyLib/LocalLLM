@@ -5,6 +5,7 @@
 #include "maze/maze_ui.h"
 #include "quiz/quiz_ui.h"
 #include "sandbox/sandbox_ui.h"
+#include "lua/workshop.h"
 #include "common/config.h"
 #include "common/server_manager.h"
 #include "common/widgets.h"
@@ -123,6 +124,7 @@ bool Application::Init()
     mTabs.push_back(std::make_unique<QuizTab>(mRag));
     mTabs.push_back(std::make_unique<MazeTab>());
     mTabs.push_back(std::make_unique<SandboxTab>());
+    mTabs.push_back(std::make_unique<LuaWorkshop>());
 
     // server.json の managed がオンなら llama-server を起動する
     StartServerManager();
